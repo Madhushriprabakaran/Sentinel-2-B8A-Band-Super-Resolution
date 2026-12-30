@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentinel-2 B8A Band Super-Resolution</title>
+  <link rel="stylesheet" href="/static/styles.css?v=earth2" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-brand">
+        <span class="header-kicker">Earth Observation &middot; Band 8A (865 nm)</span>
+        <h1 class="site-title">Sentinel-2 B8A Band Super-Resolution</h1>
+        <p class="site-subtitle">AI-Based Satellite Image Reconstruction</p>
+      </div>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#reconstruction">Reconstruction</a>
+        <a href="#comparison">Comparison</a>
+        <a href="#metrics">Metrics</a>
+        <a href="#performance">Performance</a>
+        <a href="#model-info">Model Info</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <!-- 2. Image Reconstruction Section -->
+    <section class="card" id="reconstruction">
+      <div class="section-head">
+        <div>
+          <span class="section-eyebrow">01 &middot; Inference Pipeline</span>
+          <h2>Image Reconstruction</h2>
+          <p class="section-desc">
+            Upload aligned 5-band Sentinel-2 GeoTIFF data in order <code>B02, B03, B04, B08, B8A</code>
+            (20 m &rarr; 10 m via trained Spectral-Attention V3 CNN).
+          </p>
+        </div>
+        <button class="btn btn-outline" id="btn-load-sample" type="button">
+          Load Workspace Sample
+        </button>
+      </div>
+
+      <form id="reconstruct-form">
+        <div class="upload-format-row" role="radiogroup" aria-label="GeoTIFF upload format">
+          <label class="radio-pill">
+            <input type="radio" name="upload_mode" value="stacked" checked />
+            <span>Single 5-Band GeoTIFF</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="upload_mode" value="separate" />
+            <span>5 Separate Aligned Band GeoTIFFs</span>
+          </label>
+        </div>
+
+        <div id="input-stacked-wrap">
+          <label class="upload-zone" for="stacked-file-input" id="stacked-dropzone">
+            <input type="file" id="stacked-file-input" accept=".tif,.tiff" />
+            <span class="upload-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4" />
+                <path d="m7 9 5-5 5 5" />
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+            </span>
+            <span class="upload-title">Select or drop a 5-band GeoTIFF file (.tif / .tiff)</span>
+            <span class="upload-hint" id="stacked-file-label">
+              Expected channel order: Band 1 = B02, Band 2 = B03, Band 3 = B04, Band 4 = B08, Band 5 = B8A
+            </span>
+          </label>
+        </div>
+
+        <div class="hidden" id="input-separate-wrap">
+          <div class="band-grid">
+            <label class="band-field">
+              <span>1. B02 &middot; Blue (10 m)</span>
+              <input type="file" id="file-b02" accept=".tif,.tiff" />
+            </label>
+            <label class="band-field">
+              <span>2. B03 &middot; Green (10 m)</span>
+              <input type="file" id="file-b03" accept=".tif,.tiff" />
+            </label>
+            <label class="band-field">
+              <span>3. B04 &middot; Red (10 m)</span>
+              <input type="file" id="file-b04" accept=".tif,.tiff" />
+            </label>
+            <label class="band-field">
+              <span>4. B08 &middot; NIR Broad (10 m)</span>
+              <input type="file" id="file-b08" accept=".tif,.tiff" />
+            </label>
+            <label class="band-field">
+              <span>5. B8A &middot; NIR Narrow (20 m)</span>
+              <input type="file" id="file-b8a" accept=".tif,.tiff" />
+            </label>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary" id="btn-reconstruct" type="submit">
+            Reconstruct Image
+          </button>
+          <a class="btn btn-secondary disabled" id="btn-download" href="#" download aria-disabled="true">
+            Download Reconstructed GeoTIFF
+          </a>
+          <div class="loading-inline hidden" id="loading-indicator" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Reconstructing B8A band (sliding-window tiled inference)...</span>
+          </div>
+        </div>
+      </form>
+
+      <div class="alert-error hidden" id="error-box" role="alert"></div>
+
+      <div class="preview-pair">
+        <div class="image-frame">
+          <div class="frame-header">
+            <span>Uploaded Low-Resolution Image (20 m)</span>
+            <span class="frame-meta" id="meta-input">No file loaded</span>
+          </div>
+          <div class="frame-canvas">
+            <img id="preview-lowres" class="hidden" alt="Uploaded low-resolution B8A image" />
+            <div class="frame-placeholder" id="placeholder-lowres">
+              Upload a 5-band GeoTIFF or load the workspace sample to preview the 20 m B8A input
+            </div>
+          </div>
+        </div>
+
+        <div class="image-frame">
+          <div class="frame-header">
+            <span>Reconstructed High-Resolution Image (10 m)</span>
+            <span class="frame-meta" id="meta-output">Awaiting reconstruction</span>
+          </div>
+          <div class="frame-canvas">
+            <img id="preview-highres" class="hidden" alt="Reconstructed high-resolution B8A image" />
+            <div class="frame-placeholder" id="placeholder-highres">
+              Click "Reconstruct Image" to generate 2x super-resolved 10 m B8A output
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="footnote hidden" id="upload-metrics-notice"></p>
+    </section>
+
+    <!-- 3. Image Comparison Section -->
+    <section class="card" id="comparison">
+      <div class="section-head">
+        <div>
+          <span class="section-eyebrow">02 &middot; Spatial Inspection</span>
+          <h2>Visual Comparison</h2>
+          <p class="section-desc">
+            Aligned side-by-side inspection of the original low-resolution B8A band and the CNN-reconstructed 10 m output.
+          </p>
+        </div>
+        <div class="zoom-control">
+          <label for="compare-zoom">Inspection Scale</label>
+          <select id="compare-zoom">
+            <option value="1" selected>Fit (1x)</option>
+            <option value="2">Zoom (2x)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="comparison-grid">
+        <figure class="compare-panel">
+          <figcaption>
+            <span>Original Low-Resolution B8A</span>
+            <span class="caption-tag">20 m Input</span>
+          </figcaption>
+          <div class="compare-scroll" id="compare-scroll-orig">
+            <div class="compare-box" id="compare-box-orig">
+              <img id="compare-img-orig" class="hidden" alt="Original low-resolution B8A comparison" />
+              <div class="frame-placeholder" id="compare-ph-orig">Original image will appear here</div>
+            </div>
+          </div>
+        </figure>
+
+        <figure class="compare-panel">
+          <figcaption>
+            <span>Reconstructed High-Resolution B8A</span>
+            <span class="caption-tag accent">10 m Output</span>
+          </figcaption>
+          <div class="compare-scroll" id="compare-scroll-recon">
+            <div class="compare-box" id="compare-box-recon">
+              <img id="compare-img-recon" class="hidden" alt="Reconstructed high-resolution B8A comparison" />
+              <div class="frame-placeholder" id="compare-ph-recon">Reconstructed image will appear here</div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 4. Performance Metrics & 5. Performance Graph -->
+    <div class="metrics-chart-layout">
+      <section class="card" id="metrics">
+        <div class="section-head compact">
+          <div>
+            <span class="section-eyebrow">03 &middot; Quantitative Evaluation</span>
+            <h2>Performance Metrics</h2>
+            <p class="section-desc">Validation benchmark on 21 held-out Sentinel-2 patches (ground truth available)</p>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <article class="metric-card">
+            <span class="metric-label">PSNR (dB)</span>
+            <strong class="metric-value" id="metric-psnr">46.6548 dB</strong>
+            <span class="metric-sub" id="metric-psnr-delta">+2.1004 dB vs Bicubic</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">SSIM</span>
+            <strong class="metric-value" id="metric-ssim">0.9871</strong>
+            <span class="metric-sub" id="metric-ssim-delta">+0.0063 vs Bicubic</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">SRE (dB)</span>
+            <strong class="metric-value" id="metric-sre">-- dB</strong>
+            <span class="metric-sub" id="metric-sre-delta">Loading benchmark...</span>
+          </article>
+        </div>
+
+        <p class="footnote">
+          Metrics reflect genuine <code>skimage.metrics</code> evaluation on the project's 21 validation patches
+          (<code>seed=42</code>). Unreferenced GeoTIFF uploads do not have ground-truth 10 m references, so synthetic metrics are never generated.
+        </p>
+      </section>
+
+      <section class="card" id="performance">
+        <div class="section-head compact">
+          <div>
+            <span class="section-eyebrow">04 &middot; Benchmark Comparison</span>
+            <h2>Performance Comparison</h2>
+            <p class="section-desc">Mean validation PSNR (dB): Bicubic Interpolation vs Proposed Spectral-Attention Model</p>
+          </div>
+        </div>
+        <div class="chart-wrap" id="performance-chart"></div>
+        <p class="footnote" id="chart-caption">Loading benchmark comparison...</p>
+      </section>
+    </div>
+
+    <!-- 6. Model Information Section -->
+    <section class="card" id="model-info">
+      <div class="section-head compact">
+        <div>
+          <span class="section-eyebrow">05 &middot; Architecture Specification</span>
+          <h2>Model Information</h2>
+          <p class="section-desc">Configuration and spatial resolution parameters of the active V3 checkpoint</p>
+        </div>
+      </div>
+
+      <dl class="info-grid">
+        <div class="info-item">
+          <dt>Model</dt>
+          <dd>Spectral-Attention Super-Resolution</dd>
+        </div>
+        <div class="info-item">
+          <dt>Target Band</dt>
+          <dd>Sentinel-2 B8A</dd>
+        </div>
+        <div class="info-item">
+          <dt>Input Resolution</dt>
+          <dd>20 m</dd>
+        </div>
+        <div class="info-item">
+          <dt>Output Resolution</dt>
+          <dd>10 m</dd>
+        </div>
+      </dl>
+
+      <p class="footnote">
+        Requires 5 co-registered bands in order <code>[B02, B03, B04, B08, B8A]</code> normalized by <code>/ 30000</code>.
+        Inference processes overlapping <code>32&times;32</code> sliding-window tiles with cosine blending and preserves original CRS and transform metadata in exported GeoTIFFs.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      Sentinel-2 B8A Band Super-Resolution &mdash; Research Evaluation &amp; Geospatial Reconstruction Platform
+    </div>
+  </footer>
+
+  <script src="/static/app.js?v=earth2"></script>
+</body>
+</html>

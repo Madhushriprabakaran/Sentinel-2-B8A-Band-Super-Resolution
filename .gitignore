@@ -1,0 +1,25 @@
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Secrets & environment variables
+.env
+.env.*
+*.pem
+*.key
+
+# Temporary dashboard inference outputs & logs
+dashboard/outputs/
+*.log
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
